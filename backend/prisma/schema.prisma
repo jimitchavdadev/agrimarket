@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  fullName     String
+  passwordHash String
+  role         String    @default("buyer")
+  region       String    @default("Central")
+  createdAt    DateTime  @default(now())
+  listings     Listing[]
+  offers       Offer[]
+}
+
+model Listing {
+  id             Int      @id @default(autoincrement())
+  farmerId       Int
+  farmer         User     @relation(fields: [farmerId], references: [id])
+  commodity      String
+  variety        String
+  qualityGrade   String
+  quantityKg     Float
+  askingPriceUsd Float
+  harvestLot     String
+  location       String
+  status         String   @default("open")
+  createdAt      DateTime @default(now())
+  offers         Offer[]
+}
+
+model Offer {
+  id              Int      @id @default(autoincrement())
+  listingId       Int
+  listing         Listing  @relation(fields: [listingId], references: [id])
+  buyerId         Int
+  buyer           User     @relation(fields: [buyerId], references: [id])
+  offeredPriceUsd Float
+  quantityKg      Float
+  status          String   @default("pending")
+  createdAt       DateTime @default(now())
+  order           Order?
+}
+
+model Order {
+  id               Int       @id @default(autoincrement())
+  offerId          Int       @unique
+  offer            Offer     @relation(fields: [offerId], references: [id])
+  totalUsd         Float
+  paymentStatus    String    @default("escrow_pending")
+  dispatchStatus   String    @default("scheduled")
+  transporterName  String    @default("AgriHaul Logistics")
+  warehouseHub     String    @default("Regional Cold Silo A")
+  disputeStatus    String    @default("none")
+  disputeNotes     String    @default("")
+  createdAt        DateTime  @default(now())
+}
