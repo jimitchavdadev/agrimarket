@@ -1,0 +1,10 @@
+# Feature Verification Matrix — AgriMarket
+
+| Feature | Requirement | UI | Backend | Database | Tests | Verification | Result | Evidence | Remediation |
+|---|---|---|---|---|---|---|---|---|---|
+| Health check | Return service status | N/A | `GET /api/v1/health` | N/A | `market.spec.ts` | `vitest` + `curl` | Pass | `{"status":"ok","service":"agrimarket"}` | Unchanged |
+| Commodity listings & search | Publish validated listings & filter by commodity/location/grade | `ListingForm.tsx` + search bar | `GET/POST /api/v1/listings` | `market.persistence.ts` JSON | `market.spec.ts`, `e2e-verify.mjs` | `vitest` + Playwright E2E | Pass | Published `Organic Oats`, filtered, persisted reload | Added strict validation + `ListingForm` |
+| Buyer offers (create/accept/reject) | Validate price/qty/stock; prevent double-accept & oversell | Offer toolbar + `Accept`/`Reject` | `GET/POST /offers`, `POST /offers/:id/accept\|reject` | `market.persistence.ts` JSON | `market.spec.ts`, `e2e-verify.mjs` | `vitest` + Playwright E2E | Pass | Custom `$1.20` offer accepted; double-accept & oversell rejected | Added `ConflictException` & `rejectOffer` |
+| Dispatch & escrow release | Enforce `scheduled -> in_transit -> delivered` & dispute hold | `Mark In Transit` / `Mark Delivered` | `PATCH /api/v1/orders/:id/dispatch` | `market.persistence.ts` JSON | `market.spec.ts`, `e2e-verify.mjs` | `vitest` + Playwright E2E | Pass | `in_transit` -> `delivered` -> `released` | Added status allowlist & transition guard |
+| Order disputes | Raise dispute with notes & block escrow release | `Raise Dispute` input + button | `POST /api/v1/orders/:id/dispute` | `market.persistence.ts` JSON | `market.spec.ts` | `vitest` | Pass | Dispute holds `paymentStatus` at `escrow_funded` | Added UI controls & `released` guard |
+| Postgres/Redis/Meilisearch/Docker | Claimed in old docs | N/A | Unused deps | Unused Prisma schema | None | Static inspection | Not implemented | No `PrismaClient` / Dockerfiles | Corrected docs truthfully |
