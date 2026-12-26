@@ -136,3 +136,7 @@ cd frontend && npm ci && npm run build && npm start
 ## Contributing
 
 Branch from `dev`, keep all source files under 200 lines (`bash scripts/check_line_limit.sh`), and ensure backend Vitest and Next.js builds pass.
+
+## License
+
+Copyright 2026 Jimit Chavda. Licensed under the [Apache License, Version 2.0](LICENSE).
