@@ -1,73 +1,44 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { trace } from "@opentelemetry/api";
+import { DEFAULT_LISTINGS, type ListingItem, type OfferItem, type OrderItem, loadMarketState, saveMarketState } from "./market.persistence";
 
-export interface ListingItem {
-  id: number;
-  farmerName: string;
-  commodity: string;
-  variety: string;
-  qualityGrade: string;
-  quantityKg: number;
-  askingPriceUsd: number;
-  harvestLot: string;
-  location: string;
-  status: string;
-}
+export type { ListingItem, OfferItem, OrderItem } from "./market.persistence";
 
-export interface OfferItem {
-  id: number;
-  listingId: number;
-  buyerName: string;
-  offeredPriceUsd: number;
-  quantityKg: number;
-  status: "pending" | "accepted" | "rejected";
-}
-
-export interface OrderItem {
-  id: number;
-  offerId: number;
-  commodity: string;
-  totalUsd: number;
-  paymentStatus: "escrow_pending" | "escrow_funded" | "released";
-  dispatchStatus: "scheduled" | "in_transit" | "delivered";
-  transporterName: string;
-  warehouseHub: string;
-  disputeStatus: "none" | "open" | "resolved";
-  disputeNotes: string;
-}
+const VALID_DISPATCH = new Set<OrderItem["dispatchStatus"]>(["scheduled", "in_transit", "delivered"]);
 
 @Injectable()
 export class MarketStoreService {
   private readonly tracer = trace.getTracer("agrimarket-api");
-  private listings: ListingItem[] = [
-    {
-      id: 1,
-      farmerName: "North Valley Cooperative",
-      commodity: "Hard Red Wheat",
-      variety: "Patwin 515",
-      qualityGrade: "A",
-      quantityKg: 25000,
-      askingPriceUsd: 0.34,
-      harvestLot: "LOT-2026-W01",
-      location: "Sacramento Valley",
-      status: "open",
-    },
-    {
-      id: 2,
-      farmerName: "Delta Rice Growers",
-      commodity: "Jasmine Rice",
-      variety: "Khao Dawk Mali",
-      qualityGrade: "A",
-      quantityKg: 18000,
-      askingPriceUsd: 0.72,
-      harvestLot: "LOT-2026-R04",
-      location: "Stockton Delta",
-      status: "open",
-    },
-  ];
-  private offers: OfferItem[] = [];
-  private orders: OrderItem[] = [];
-  private nextId = 10;
+  private readonly stateFile = process.env.AGRIMARKET_STATE_FILE || "";
+  private listings: ListingItem[];
+  private offers: OfferItem[];
+  private orders: OrderItem[];
+  private nextId: number;
+
+  constructor() {
+    const loaded = loadMarketState(this.stateFile);
+    if (loaded) {
+      this.listings = loaded.listings;
+      this.offers = loaded.offers;
+      this.orders = loaded.orders;
+      this.nextId = loaded.nextId;
+      return;
+    }
+    this.listings = DEFAULT_LISTINGS.map((item) => ({ ...item }));
+    this.offers = [];
+    this.orders = [];
+    this.nextId = 10;
+    this.persist();
+  }
+
+  private persist(): void {
+    saveMarketState(this.stateFile, {
+      listings: this.listings,
+      offers: this.offers,
+      orders: this.orders,
+      nextId: this.nextId,
+    });
+  }
 
   listListings(query = ""): ListingItem[] {
     const q = query.trim().toLowerCase();
@@ -76,31 +47,66 @@ export class MarketStoreService {
       (l) =>
         l.commodity.toLowerCase().includes(q) ||
         l.location.toLowerCase().includes(q) ||
-        l.qualityGrade.toLowerCase() === q
+        l.qualityGrade.toLowerCase() === q,
     );
   }
 
   createListing(input: Omit<ListingItem, "id" | "status">): ListingItem {
-    const item: ListingItem = { ...input, id: ++this.nextId, status: "open" };
+    const farmerName = String(input.farmerName || "").trim();
+    const commodity = String(input.commodity || "").trim();
+    const variety = String(input.variety || "").trim();
+    const qualityGrade = String(input.qualityGrade || "").trim();
+    const harvestLot = String(input.harvestLot || "").trim();
+    const location = String(input.location || "").trim();
+    const quantityKg = Number(input.quantityKg);
+    const askingPriceUsd = Number(input.askingPriceUsd);
+    if (!farmerName || !commodity || !variety || !qualityGrade || !harvestLot || !location) {
+      throw new BadRequestException("All listing text fields are required");
+    }
+    if (!Number.isFinite(quantityKg) || quantityKg <= 0 || !Number.isFinite(askingPriceUsd) || askingPriceUsd <= 0) {
+      throw new BadRequestException("quantityKg and askingPriceUsd must be positive numbers");
+    }
+    const item: ListingItem = {
+      id: ++this.nextId,
+      farmerName,
+      commodity,
+      variety,
+      qualityGrade,
+      quantityKg,
+      askingPriceUsd,
+      harvestLot,
+      location,
+      status: "open",
+    };
     this.listings.unshift(item);
+    this.persist();
     return item;
   }
 
   createOffer(listingId: number, buyerName: string, offeredPriceUsd: number, quantityKg: number): OfferItem {
+    const cleanBuyer = String(buyerName || "").trim();
+    if (!Number.isFinite(listingId) || !cleanBuyer) {
+      throw new BadRequestException("listingId and buyerName are required");
+    }
+    if (!Number.isFinite(offeredPriceUsd) || offeredPriceUsd <= 0 || !Number.isFinite(quantityKg) || quantityKg <= 0) {
+      throw new BadRequestException("offeredPriceUsd and quantityKg must be positive numbers");
+    }
     const listing = this.listings.find((l) => l.id === listingId);
-    if (!listing) throw new Error("Listing not found");
-    if (quantityKg <= 0 || quantityKg > listing.quantityKg) {
-      throw new Error("Offer quantity exceeds available stock");
+    if (!listing) throw new NotFoundException("Listing not found");
+    if (listing.status !== "open") throw new ConflictException("Listing is no longer open");
+    if (quantityKg > listing.quantityKg) {
+      throw new BadRequestException("Offer quantity exceeds available stock");
     }
     const offer: OfferItem = {
       id: ++this.nextId,
       listingId,
-      buyerName,
+      buyerName: cleanBuyer,
       offeredPriceUsd,
       quantityKg,
       status: "pending",
     };
     this.offers.unshift(offer);
+    this.persist();
     return offer;
   }
 
@@ -108,12 +114,15 @@ export class MarketStoreService {
     return this.tracer.startActiveSpan("acceptOffer", (span) => {
       try {
         const offer = this.offers.find((o) => o.id === offerId);
-        if (!offer) throw new Error("Offer not found");
+        if (!offer) throw new NotFoundException("Offer not found");
+        if (offer.status !== "pending") throw new ConflictException("Offer is already processed");
         const listing = this.listings.find((l) => l.id === offer.listingId);
-        if (!listing) throw new Error("Listing not found");
-
+        if (!listing) throw new NotFoundException("Listing not found");
+        if (listing.quantityKg < offer.quantityKg) {
+          throw new ConflictException("Insufficient remaining stock for this offer");
+        }
         offer.status = "accepted";
-        listing.quantityKg = Math.max(0, listing.quantityKg - offer.quantityKg);
+        listing.quantityKg = Number((listing.quantityKg - offer.quantityKg).toFixed(2));
         if (listing.quantityKg === 0) listing.status = "allocated";
 
         const order: OrderItem = {
@@ -123,12 +132,13 @@ export class MarketStoreService {
           totalUsd: Number((offer.offeredPriceUsd * offer.quantityKg).toFixed(2)),
           paymentStatus: "escrow_funded",
           dispatchStatus: "scheduled",
-          transporterName,
-          warehouseHub,
+          transporterName: String(transporterName || "AgriHaul Logistics").trim(),
+          warehouseHub: String(warehouseHub || "Regional Silo A").trim(),
           disputeStatus: "none",
           disputeNotes: "",
         };
         this.orders.unshift(order);
+        this.persist();
         return order;
       } finally {
         span.end();
@@ -136,29 +146,46 @@ export class MarketStoreService {
     });
   }
 
-  listOffers(): OfferItem[] {
-    return this.offers;
+  rejectOffer(offerId: number): OfferItem {
+    const offer = this.offers.find((o) => o.id === offerId);
+    if (!offer) throw new NotFoundException("Offer not found");
+    if (offer.status !== "pending") throw new ConflictException("Offer is already processed");
+    offer.status = "rejected";
+    this.persist();
+    return offer;
   }
 
-  listOrders(): OrderItem[] {
-    return this.orders;
-  }
+  listOffers(): OfferItem[] { return this.offers; }
+  listOrders(): OrderItem[] { return this.orders; }
 
   updateDispatch(orderId: number, dispatchStatus: OrderItem["dispatchStatus"]): OrderItem {
+    if (!VALID_DISPATCH.has(dispatchStatus)) {
+      throw new BadRequestException("Invalid dispatchStatus");
+    }
     const order = this.orders.find((o) => o.id === orderId);
-    if (!order) throw new Error("Order not found");
+    if (!order) throw new NotFoundException("Order not found");
+    if (order.dispatchStatus === "delivered" && dispatchStatus !== "delivered") {
+      throw new ConflictException("Delivered orders cannot revert dispatch status");
+    }
     order.dispatchStatus = dispatchStatus;
     if (dispatchStatus === "delivered" && order.disputeStatus === "none") {
       order.paymentStatus = "released";
     }
+    this.persist();
     return order;
   }
 
   raiseDispute(orderId: number, notes: string): OrderItem {
+    const cleanNotes = String(notes || "").trim();
+    if (!cleanNotes) throw new BadRequestException("Dispute notes are required");
     const order = this.orders.find((o) => o.id === orderId);
-    if (!order) throw new Error("Order not found");
+    if (!order) throw new NotFoundException("Order not found");
+    if (order.paymentStatus === "released") {
+      throw new ConflictException("Cannot raise dispute after escrow payment is released");
+    }
     order.disputeStatus = "open";
-    order.disputeNotes = notes;
+    order.disputeNotes = cleanNotes;
+    this.persist();
     return order;
   }
 }
