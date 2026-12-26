@@ -1,11 +1,7 @@
-# Feature Reference — AgriMarket: Agricultural Trading Network (A04)
+# Feature Reference — AgriMarket
 
-**Verification Status:** `IMPLEMENTED AND VERIFIED`
-
-| Component | Count / Status | Reference |
-|---|---|---|
-| Backend Endpoints | 9 detected | `API_AND_INTEGRATIONS.md` |
-| Data Models / Tables | 4 detected | `DATABASE_AND_DATA_MODEL.md` |
-| Frontend Entry / Screens | 1 detected | `FRONTEND_AND_USER_EXPERIENCE.md` |
-| Automated Test Files | 1 detected | `TESTING_AND_QUALITY.md` |
-| Overall Status | `COMPLETED` | `PROJECT_OVERVIEW.md` |
+Verified endpoints & UI:
+- `GET /api/v1/health`
+- `GET/POST /api/v1/listings`
+- `GET/POST /api/v1/offers`, `POST /api/v1/offers/:id/accept|reject`
+- `GET /api/v1/orders`, `PATCH /api/v1/orders/:id/dispatch`, `POST /api/v1/orders/:id/dispute`

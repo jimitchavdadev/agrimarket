@@ -1,13 +1,3 @@
-# Frontend and User Experience — AgriMarket: Agricultural Trading Network (A04)
+# Frontend & UX — AgriMarket
 
-**Verification Status:** `IMPLEMENTED AND VERIFIED`
-
-## 1. Frontend Stack
-- Packages: @types/node, @types/react, @types/react-dom, next, react, react-dom, typescript, vitest
-
-## 2. Screens & Entry Files
-- `frontend/src/app/page.tsx`
-
-## 3. User Journeys
-- Users view live domain overview data fetched from the backend API on load.
-- Users submit domain forms/actions, receive immediate API feedback, and see persisted state reflected in tables/cards.
+Next.js 15 UI (`page.tsx`, `ListingForm.tsx`, `api.ts`, `globals.css`) with listing creation, search, custom offer pricing, accept/reject, dispatch stages, disputes, and error alerts.

@@ -1,23 +1,3 @@
-# System Architecture — AgriMarket: Agricultural Trading Network (A04)
+# System Architecture — AgriMarket
 
-**Verification Status:** `IMPLEMENTED AND VERIFIED`
-
-## 1. Architectural Style
-AgriMarket: Agricultural Trading Network follows a decoupled client-server architecture with a dedicated API backend, persistent datastore(s), and an interactive frontend client.
-
-## 2. High-Level Architecture Diagram
-```mermaid
-flowchart LR
-    User["User / Operator"] --> UI["Frontend Client (@types/node, @types/react, @types/react-dom)"]
-    UI -->|HTTP / JSON| API["Backend Service (@nestjs/common, @nestjs/core, @nestjs/platform-express)"]
-    API --> DB["Data Store (getmeili/meilisearch:v1.12, postgres:16-alpine, redis:7-alpine)"]
-```
-
-## 3. Component Responsibilities
-- **Frontend:** Located in `frontend/src/app/page.tsx`, handles user workflows, forms, and live API state rendering.
-- **Backend API:** Exposes REST/HTTP endpoints (9 detected) and executes domain logic.
-- **Database & Infrastructure:** Provisioned via `docker-compose.yml` (getmeili/meilisearch:v1.12, postgres:16-alpine, redis:7-alpine).
-
-## 4. Error Handling & Recovery
-- Input validation errors return HTTP `400` / `422` JSON responses.
-- Database schema initialization is idempotent on startup or migration execution.
+Next.js 15 App Router UI (`:5104`) communicates with NestJS REST API (`:8105`) backed by `MarketStoreService` + optional atomic JSON persistence (`AGRIMARKET_STATE_FILE`). Prisma/Redis/Meilisearch are not wired at runtime.
